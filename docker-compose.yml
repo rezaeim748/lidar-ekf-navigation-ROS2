@@ -1,0 +1,9 @@
+services:
+  navlab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: navlab-ros2
+    command: ["ros2", "launch", "navlab_py", "navlab_sim.launch.py"]
+    volumes:
+      - ./reports:/tmp
