@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NavLab-ROS2 — Interactive 2D Navigation & EKF Replay Viewer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --red: #f87171;
+      --green: #4ade80;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .shell { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .sub { margin: 2px 0 0; color: var(--muted); font-size: 0.88rem; }
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    select, button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: #2563eb;
+      border-color: #2563eb;
+    }
+    button.primary:hover { background: #1d4ed8; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    canvas {
+      width: 100%;
+      aspect-ratio: 1;
+      background: #0b1120;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    .scrubber-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    input[type="range"] { flex: 1; accent-color: #38bdf8; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .kpi span { display: block; font-size: 0.76rem; color: var(--muted); }
+    .kpi strong { font-size: 1.2rem; }
+    .legend {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.84rem;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+    .leg-item { display: flex; align-items: center; gap: 8px; }
+    .swatch { width: 18px; height: 4px; border-radius: 2px; display: inline-block; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .log-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .badge-ok { background: rgba(74, 222, 128, 0.16); color: var(--green); }
+    .badge-warn { background: rgba(248, 113, 113, 0.18); color: var(--red); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div>
+        <h1>NavLab-ROS2 — Live Navigation &amp; EKF Replay</h1>
+        <p class="sub" id="scenarioDesc">Loading scenarios...</p>
+      </div>
+      <div class="controls">
+        <select id="scenarioSelect"></select>
+        <button id="playBtn" class="primary">Pause</button>
+        <button id="resetBtn">Restart</button>
+        <select id="speedSelect">
+          <option value="0.5">0.5× speed</option>
+          <option value="1" selected>1× speed</option>
+          <option value="2">2× speed</option>
+          <option value="4">4× speed</option>
+        </select>
+        <label style="font-size:0.84rem;color:var(--muted);display:flex;align-items:center;gap:5px;">
+          <input type="checkbox" id="lidarToggle" checked /> LiDAR rays
+        </label>
+      </div>
+    </header>
+
+    <div class="layout">
+      <div class="card">
+        <canvas id="mapCanvas" width="600" height="600"></canvas>
+        <div class="scrubber-row">
+          <span id="frameLabel" style="font-size:0.82rem;color:var(--muted);min-width:90px;">Frame 0 / 0</span>
+          <input type="range" id="scrubber" min="0" max="100" value="0" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 12px;font-size:1.05rem;">Live Telemetry &amp; Benchmark</h2>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <span>Live Odometry Error</span>
+            <strong id="liveOdomErr" style="color:var(--red);">0.00 m</strong>
+          </div>
+          <div class="kpi">
+            <span>Live EKF Error</span>
+            <strong id="liveEkfErr" style="color:var(--blue);">0.00 m</strong>
+          </div>
+          <div class="kpi">
+            <span>Full-Run ATE Reduction</span>
+            <strong id="ateRed" style="color:var(--green);">-0.0%</strong>
+          </div>
+          <div class="kpi">
+            <span>Waypoints Reached</span>
+            <strong id="wpStat">0 / 4</strong>
+          </div>
+          <div class="kpi">
+            <span>Min Obstacle Clearance</span>
+            <strong id="clrStat">0.00 m</strong>
+          </div>
+          <div class="kpi">
+            <span>Outlier Spikes Rejected</span>
+            <strong id="outStat" style="color:var(--amber);">0</strong>
+          </div>
+        </div>
+
+        <div class="legend">
+          <div class="leg-item"><span class="swatch" style="background:#f8fafc;"></span> Ground-Truth Robot Trajectory</div>
+          <div class="leg-item"><span class="swatch" style="background:#f87171;"></span> Drifting Wheel Odometry (dead reckoning)</div>
+          <div class="leg-item"><span class="swatch" style="background:#38bdf8;"></span> 2D EKF Estimate (fused + Mahalanobis-gated)</div>
+          <div class="leg-item"><span class="swatch" style="background:rgba(56,189,248,0.45);"></span> 2D LiDAR Scan Beams (reactive avoidance)</div>
+          <div class="leg-item"><span class="dot" style="background:#4ade80;"></span> Waypoints &amp; Accepted SLAM Pose Fixes</div>
+          <div class="leg-item"><span class="dot" style="background:#ef4444;"></span> Rejected Outlier Spike (Mahalanobis χ² gate)</div>
+        </div>
+
+        <div class="log-box" id="eventBox">
+          Watching real-time sensor fusion...
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./replay_data.js"></script>
+  <script>
+    const scenarios = window.NAVLAB_REPLAY || [];
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    const scenarioSelect = document.getElementById('scenarioSelect');
+    const playBtn = document.getElementById('playBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const speedSelect = document.getElementById('speedSelect');
+    const lidarToggle = document.getElementById('lidarToggle');
+    const scrubber = document.getElementById('scrubber');
+
+    let activeIdx = 1; // Default to high_drift_loop_with_outliers (most dramatic visual!)
+    if (activeIdx >= scenarios.length) activeIdx = 0;
+    let frame = 0;
+    let playing = true;
+    let lastTs = 0;
+    let accTime = 0;
+
+    scenarios.forEach((s, i) => {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = s.scenario;
+      if (i === activeIdx) opt.selected = true;
+      scenarioSelect.appendChild(opt);
+    });
+
+    function loadScenario(idx) {
+      activeIdx = idx;
+      frame = 0;
+      const s = scenarios[activeIdx];
+      document.getElementById('scenarioDesc').textContent = s.description;
+      scrubber.max = Math.max(0, s.gt.length - 1);
+      scrubber.value = 0;
+      document.getElementById('ateRed').textContent = `-${s.metrics.ate_reduction_pct.toFixed(1)}%`;
+      document.getElementById('clrStat').textContent = `${s.metrics.min_obstacle_clearance_m.toFixed(2)} m`;
+      draw();
+    }
+
+    function toPx(x, y, s) {
+      const pad = 28;
+      const size = canvas.width - 2 * pad;
+      return [
+        pad + (x / s.width) * size,
+        pad + size - (y / s.height) * size,
+      ];
+    }
+
+    function drawTrail(pts, upTo, color, dashed, width, s) {
+      if (upTo < 1) return;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      if (dashed) ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      for (let i = 0; i <= upTo && i < pts.length; i++) {
+        const [px, py] = toPx(pts[i][0], pts[i][1], s);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawRobot(pose, color, label, s) {
+      const [px, py] = toPx(pose[0], pose[1], s);
+      const r = 10;
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+      // Heading arrow
+      const hx = px + Math.cos(pose[2]) * 16;
+      const hy = py - Math.sin(pose[2]) * 16;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.font = 'bold 11px Segoe UI, sans-serif';
+      ctx.fillText(label, px + 12, py - 10);
+      ctx.restore();
+    }
+
+    function draw() {
+      const s = scenarios[activeIdx];
+      if (!s) return;
+      const pad = 28;
+      const size = canvas.width - 2 * pad;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Grid
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      for (let m = 0; m <= s.width; m++) {
+        const [gx] = toPx(m, 0, s);
+        const [, gy] = toPx(0, m, s);
+        ctx.beginPath(); ctx.moveTo(gx, pad); ctx.lineTo(gx, pad + size); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(pad + size, gy); ctx.stroke();
+      }
+      ctx.strokeStyle = '#475569';
+      ctx.strokeRect(pad, pad, size, size);
+
+      // Obstacles
+      s.obstacles.forEach(([ox, oy, rad]) => {
+        const [px, py] = toPx(ox, oy, s);
+        const pr = (rad / s.width) * size;
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Waypoints
+      const reachedWp = s.wp_idx[Math.min(frame, s.wp_idx.length - 1)] || 0;
+      s.waypoints.forEach(([wx, wy], idx) => {
+        const [px, py] = toPx(wx, wy, s);
+        const done = idx < reachedWp;
+        ctx.fillStyle = done ? '#4ade80' : '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 11px Segoe UI, sans-serif';
+        ctx.fillText(`W${idx + 1}`, px + 10, py - 6);
+      });
+
+      const gtPose = s.gt[frame];
+      const odomPose = s.odom[frame];
+      const ekfPose = s.ekf[frame];
+
+      // LiDAR rays from ground truth
+      if (lidarToggle.checked && s.scans[frame]) {
+        const scan = s.scans[frame];
+        const [rx, ry] = toPx(gtPose[0], gtPose[1], s);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < scan.length; i++) {
+          const relAngle = -Math.PI + (i / scan.length) * 2 * Math.PI;
+          const worldAngle = gtPose[2] + relAngle;
+          const hitX = gtPose[0] + scan[i] * Math.cos(worldAngle);
+          const hitY = gtPose[1] + scan[i] * Math.sin(worldAngle);
+          const [hx, hy] = toPx(hitX, hitY, s);
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Trails
+      drawTrail(s.odom, frame, '#f87171', true, 2.2, s);
+      drawTrail(s.gt, frame, '#f8fafc', false, 2.6, s);
+      drawTrail(s.ekf, frame, '#38bdf8', false, 2.4, s);
+
+      // Pose fix events up to current frame
+      let rejectedCount = 0;
+      let latestEvent = null;
+      for (const ev of s.fix_events) {
+        if (ev.frame > frame) break;
+        if (!ev.accepted) rejectedCount++;
+        latestEvent = ev;
+        const age = frame - ev.frame;
+        if (age <= 25) {
+          const [fx, fy] = toPx(ev.x, ev.y, s);
+          ctx.save();
+          if (ev.accepted) {
+            ctx.strokeStyle = `rgba(74, 222, 128, ${1 - age / 26})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(fx, fy, 6 + age * 0.25, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.strokeStyle = `rgba(239, 68, 68, ${1 - age / 26})`;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(fx - 7, fy - 7); ctx.lineTo(fx + 7, fy + 7);
+            ctx.moveTo(fx + 7, fy - 7); ctx.lineTo(fx - 7, fy + 7);
+            ctx.stroke();
+            ctx.fillStyle = '#fca5a5';
+            ctx.font = 'bold 10px Segoe UI, sans-serif';
+            ctx.fillText('OUTLIER REJECTED', fx + 10, fy + 4);
+          }
+          ctx.restore();
+        }
+      }
+
+      // Robot markers
+      drawRobot(odomPose, '#f87171', 'Odom', s);
+      drawRobot(gtPose, '#f8fafc', 'GT', s);
+      drawRobot(ekfPose, '#38bdf8', 'EKF', s);
+
+      // Live KPIs
+      const odomErr = Math.hypot(odomPose[0] - gtPose[0], odomPose[1] - gtPose[1]);
+      const ekfErr = Math.hypot(ekfPose[0] - gtPose[0], ekfPose[1] - gtPose[1]);
+      document.getElementById('liveOdomErr').textContent = `${odomErr.toFixed(2)} m`;
+      document.getElementById('liveEkfErr').textContent = `${ekfErr.toFixed(2)} m`;
+      document.getElementById('wpStat').textContent = `${reachedWp} / ${s.waypoints.length}`;
+      document.getElementById('outStat').textContent = `${rejectedCount}`;
+      document.getElementById('frameLabel').textContent = `Frame ${frame} / ${s.gt.length - 1}`;
+      scrubber.value = frame;
+
+      const eventBox = document.getElementById('eventBox');
+      if (latestEvent) {
+        if (latestEvent.accepted) {
+          eventBox.innerHTML = `<span class="badge badge-ok">POSE FIX ACCEPTED</span> Fused SLAM fix at (${latestEvent.x.toFixed(2)}, ${latestEvent.y.toFixed(2)}) — EKF stayed locked at <strong>${ekfErr.toFixed(2)} m</strong> while raw odometry drifted to <strong>${odomErr.toFixed(2)} m</strong>.`;
+        } else {
+          eventBox.innerHTML = `<span class="badge badge-warn">OUTLIER REJECTED (χ² GATE)</span> Blocked corrupted pose spike at (${latestEvent.x.toFixed(2)}, ${latestEvent.y.toFixed(2)}) — controller remained stable and collision-free.`;
+        }
+      } else {
+        eventBox.textContent = 'Running closed-loop LiDAR obstacle avoidance and EKF prediction...';
+      }
+    }
+
+    function tick(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = (ts - lastTs) / 1000;
+      lastTs = ts;
+      if (playing && scenarios.length > 0) {
+        const speed = parseFloat(speedSelect.value);
+        accTime += dt * speed * 14; // ~14 frames/sec at 1x
+        if (accTime >= 1) {
+          const step = Math.floor(accTime);
+          accTime -= step;
+          const maxF = scenarios[activeIdx].gt.length - 1;
+          frame = frame + step;
+          if (frame > maxF) frame = 0; // loop smoothly
+          draw();
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+
+    scenarioSelect.addEventListener('change', (e) => loadScenario(parseInt(e.target.value, 10)));
+    playBtn.addEventListener('click', () => {
+      playing = !playing;
+      playBtn.textContent = playing ? 'Pause' : 'Play';
+    });
+    resetBtn.addEventListener('click', () => { frame = 0; draw(); });
+    scrubber.addEventListener('input', (e) => {
+      frame = parseInt(e.target.value, 10);
+      draw();
+    });
+    lidarToggle.addEventListener('change', draw);
+
+    if (scenarios.length > 0) {
+      loadScenario(activeIdx);
+      requestAnimationFrame(tick);
+    }
+  </script>
+</body>
+</html>
