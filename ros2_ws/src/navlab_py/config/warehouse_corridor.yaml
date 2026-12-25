@@ -1,0 +1,13 @@
+navlab_sim_node:
+  ros__parameters:
+    dt: 0.05
+    linear_drift_scale: 1.05
+    angular_drift_bias: 0.022
+    pose_fix_period_steps: 10
+
+navlab_ekf_node:
+  ros__parameters:
+    initial_x: 1.0
+    initial_y: 1.0
+    initial_theta: 0.0
+    mahalanobis_gate_sq: 16.27

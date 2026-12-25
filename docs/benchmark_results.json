@@ -1,0 +1,71 @@
+[
+  {
+    "scenario": "warehouse_corridor",
+    "description": "Indoor corridor navigation with 4 static pillars and moderate wheel-odometry drift",
+    "metrics": {
+      "samples": 604,
+      "odom_ate_rmse_m": 1.2562,
+      "odom_ate_max_m": 2.2306,
+      "ekf_ate_rmse_m": 0.0551,
+      "ekf_ate_max_m": 0.0937,
+      "ate_reduction_pct": 95.61,
+      "odom_rpe_rmse_m": 0.1051,
+      "ekf_rpe_rmse_m": 0.0282,
+      "odom_yaw_rmse_deg": 20.68,
+      "ekf_yaw_rmse_deg": 1.095,
+      "min_obstacle_clearance_m": 0.4745,
+      "collision_free": true,
+      "waypoints_reached": 4,
+      "total_waypoints": 4,
+      "mission_completed": true,
+      "accepted_pose_fixes": 60,
+      "rejected_outliers": 0
+    }
+  },
+  {
+    "scenario": "high_drift_loop_with_outliers",
+    "description": "Closed inspection loop with severe wheel slip (9% scale + 0.045 rad/s bias) and 8% corrupted SLAM pose spikes",
+    "metrics": {
+      "samples": 835,
+      "odom_ate_rmse_m": 3.7417,
+      "odom_ate_max_m": 6.1425,
+      "ekf_ate_rmse_m": 0.0747,
+      "ekf_ate_max_m": 0.1996,
+      "ate_reduction_pct": 98.0,
+      "odom_rpe_rmse_m": 0.3223,
+      "ekf_rpe_rmse_m": 0.0351,
+      "odom_yaw_rmse_deg": 64.37,
+      "ekf_yaw_rmse_deg": 1.876,
+      "min_obstacle_clearance_m": 0.5157,
+      "collision_free": true,
+      "waypoints_reached": 4,
+      "total_waypoints": 4,
+      "mission_completed": true,
+      "accepted_pose_fixes": 99,
+      "rejected_outliers": 5
+    }
+  },
+  {
+    "scenario": "dense_obstacles",
+    "description": "Cluttered indoor lab with 6 obstacles requiring reactive LiDAR avoidance",
+    "metrics": {
+      "samples": 833,
+      "odom_ate_rmse_m": 2.5227,
+      "odom_ate_max_m": 4.5555,
+      "ekf_ate_rmse_m": 0.0527,
+      "ekf_ate_max_m": 0.1083,
+      "ate_reduction_pct": 97.91,
+      "odom_rpe_rmse_m": 0.1828,
+      "ekf_rpe_rmse_m": 0.0319,
+      "odom_yaw_rmse_deg": 37.817,
+      "ekf_yaw_rmse_deg": 1.822,
+      "min_obstacle_clearance_m": 0.3668,
+      "collision_free": true,
+      "waypoints_reached": 4,
+      "total_waypoints": 4,
+      "mission_completed": true,
+      "accepted_pose_fixes": 79,
+      "rejected_outliers": 4
+    }
+  }
+]
