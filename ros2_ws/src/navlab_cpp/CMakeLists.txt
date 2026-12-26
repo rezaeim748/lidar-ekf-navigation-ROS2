@@ -34,11 +34,11 @@ if(ament_cmake_FOUND)
   find_package(sensor_msgs REQUIRED)
 
   add_executable(sim_node src/sim_node.cpp)
-  target_link_libraries(sim_node PRIVATE navlab_core)
+  target_link_libraries(sim_node navlab_core)
   ament_target_dependencies(sim_node rclcpp geometry_msgs nav_msgs sensor_msgs)
 
   add_executable(controller_node src/controller_node.cpp)
-  target_link_libraries(controller_node PRIVATE navlab_core)
+  target_link_libraries(controller_node navlab_core)
   ament_target_dependencies(controller_node rclcpp geometry_msgs sensor_msgs)
 
   install(TARGETS navlab_core sim_node controller_node
